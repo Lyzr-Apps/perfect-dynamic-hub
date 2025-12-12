@@ -1,249 +1,283 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { RotateCcw, Send, MessageCircle } from 'lucide-react'
-import parseLLMJson from '@/utils/jsonParser'
+import { Card } from '@/components/ui/card'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Separator } from '@/components/ui/separator'
+import { IoSend, IoChatbubbleEllipses, IoAdd, IoPersonCircle } from 'react-icons/io5'
+import { RiRobot2Fill } from 'react-icons/ri'
 
 interface Message {
   id: string
-  type: 'user' | 'bot'
+  role: 'user' | 'assistant'
   content: string
   timestamp: Date
 }
 
-interface AgentResponse {
-  response: string
-  confidence: number
-  message_type: 'informational' | 'conversational' | 'clarification' | 'error'
-  metadata: {
-    processing_time: string
-    intent: string
-    follow_up_suggestion?: string
-  }
-}
+const AGENT_ID = '693c1d6c7836e33f02342f09'
 
-const AGENT_ID = '68fbd015058210757bf63b5b'
+const suggestedQuestions = [
+  "What can you help me with?",
+  "Tell me something interesting",
+  "How does this chat work?"
+]
 
-export default function ChatbotPage() {
+export default function SmartChatAssistant() {
   const [messages, setMessages] = useState<Message[]>([])
-  const [inputValue, setInputValue] = useState('')
+  const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
-  const sessionIdRef = useRef<string>(`session-${Date.now()}`)
-  const userIdRef = useRef<string>(`user-${Date.now()}`)
+  const [sessionId, setSessionId] = useState('')
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  // Auto-scroll to latest message
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    setSessionId(`session_${Date.now()}_${Math.random().toString(36).substring(7)}`)
+  }, [])
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+    }
   }, [messages])
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault()
+  useEffect(() => {
+    inputRef.current?.focus()
+  }, [])
 
-    if (!inputValue.trim()) return
+  const sendMessage = async (messageText: string) => {
+    if (!messageText.trim() || isLoading) return
 
-    // Add user message
     const userMessage: Message = {
-      id: `msg-${Date.now()}`,
-      type: 'user',
-      content: inputValue,
-      timestamp: new Date(),
+      id: `user_${Date.now()}`,
+      role: 'user',
+      content: messageText.trim(),
+      timestamp: new Date()
     }
 
-    setMessages((prev) => [...prev, userMessage])
-    setInputValue('')
+    setMessages(prev => [...prev, userMessage])
+    setInput('')
     setIsLoading(true)
-    setError(null)
 
     try {
-      // Call agent API
       const response = await fetch('/api/agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: inputValue,
+          message: messageText.trim(),
           agent_id: AGENT_ID,
-          user_id: userIdRef.current,
-          session_id: sessionIdRef.current,
-        }),
+          session_id: sessionId
+        })
       })
 
-      const result = await response.json()
+      const data = await response.json()
 
-      if (!result.success) {
-        setError(result.error || 'Failed to get response from agent')
-        setIsLoading(false)
-        return
+      const assistantContent = data.response?.message
+        ?? data.response?.content
+        ?? data.response?.text
+        ?? data.response?.result
+        ?? (typeof data.response === 'string' ? data.response : null)
+        ?? (data.response?.success === false ? data.raw_response : null)
+        ?? data.raw_response
+        ?? 'I apologize, but I could not generate a response. Please try again.'
+
+      const assistantMessage: Message = {
+        id: `assistant_${Date.now()}`,
+        role: 'assistant',
+        content: assistantContent,
+        timestamp: new Date()
       }
 
-      // Parse agent response
-      let botResponse = result.response
-      let agentData: Partial<AgentResponse> = {}
-
-      // Try to parse JSON from response
-      try {
-        agentData = parseLLMJson(botResponse, {})
-        botResponse = agentData.response || botResponse
-      } catch {
-        // Response is plain text, use as-is
+      setMessages(prev => [...prev, assistantMessage])
+    } catch (error) {
+      console.error('Error sending message:', error)
+      const errorMessage: Message = {
+        id: `error_${Date.now()}`,
+        role: 'assistant',
+        content: 'Sorry, something went wrong. Please try again.',
+        timestamp: new Date()
       }
-
-      // Add bot message
-      const botMessage: Message = {
-        id: `msg-${Date.now()}-bot`,
-        type: 'bot',
-        content: botResponse,
-        timestamp: new Date(),
-      }
-
-      setMessages((prev) => [...prev, botMessage])
-    } catch (err) {
-      setError('Error connecting to agent. Please try again.')
-      console.error('Chat error:', err)
+      setMessages(prev => [...prev, errorMessage])
     } finally {
       setIsLoading(false)
+      inputRef.current?.focus()
     }
   }
 
-  const handleReset = () => {
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    sendMessage(input)
+  }
+
+  const handleNewChat = () => {
     setMessages([])
-    setInputValue('')
-    setError(null)
-    sessionIdRef.current = `session-${Date.now()}`
+    setSessionId(`session_${Date.now()}_${Math.random().toString(36).substring(7)}`)
+    setInput('')
+    inputRef.current?.focus()
+  }
+
+  const formatTime = (date: Date) => {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   }
 
   return (
-    <div className="flex flex-col h-screen bg-white">
+    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 flex flex-col">
       {/* Header */}
-      <header className="fixed top-0 left-0 right-0 bg-white border-b border-gray-200 shadow-sm z-50">
-        <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <MessageCircle className="w-6 h-6 text-blue-600" />
-            <h1 className="text-xl font-semibold text-gray-900">Simple Chatbot</h1>
+      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center">
+            <IoChatbubbleEllipses className="w-5 h-5 text-white" />
           </div>
-          <Button
-            onClick={handleReset}
-            variant="outline"
-            size="sm"
-            className="flex items-center gap-2 text-gray-700 hover:bg-gray-50"
-            aria-label="Clear conversation"
-          >
-            <RotateCcw className="w-4 h-4" />
-            Reset
-          </Button>
+          <div>
+            <h1 className="text-lg font-semibold text-slate-900">Smart Chat Assistant</h1>
+            <p className="text-xs text-slate-500">Powered by AI</p>
+          </div>
         </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleNewChat}
+          className="flex items-center gap-2 text-slate-600 hover:text-indigo-600 hover:border-indigo-300"
+        >
+          <IoAdd className="w-4 h-4" />
+          New Chat
+        </Button>
       </header>
 
-      {/* Chat Window */}
-      <main className="flex-1 overflow-y-auto pt-20 pb-24 px-4">
-        <div className="max-w-4xl mx-auto">
-          {messages.length === 0 ? (
-            // Empty State
-            <div className="h-full flex flex-col items-center justify-center text-center py-12">
-              <MessageCircle className="w-12 h-12 text-gray-400 mb-4" />
-              <h2 className="text-2xl font-semibold text-gray-900 mb-2">
-                Welcome to Simple Chatbot
-              </h2>
-              <p className="text-gray-600 max-w-sm">
-                Start a conversation by typing a message below. I'm here to help
-                with any questions you have.
-              </p>
-            </div>
-          ) : (
-            // Messages
-            <div className="space-y-4 py-4">
-              {messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex ${
-                    msg.type === 'user' ? 'justify-end' : 'justify-start'
-                  }`}
-                >
-                  <div
-                    className={`max-w-xs sm:max-w-md lg:max-w-lg px-4 py-3 rounded-2xl shadow-sm transition-all ${
-                      msg.type === 'user'
-                        ? 'bg-blue-600 text-white rounded-br-none'
-                        : 'bg-gray-100 text-gray-900 rounded-bl-none'
-                    }`}
-                  >
-                    <p className="text-sm sm:text-base leading-relaxed break-words">
-                      {msg.content}
-                    </p>
-                    <span
-                      className={`text-xs mt-1 block ${
-                        msg.type === 'user'
-                          ? 'text-blue-100'
-                          : 'text-gray-500'
+      {/* Chat Container */}
+      <div className="flex-1 flex flex-col max-w-4xl w-full mx-auto p-4">
+        <Card className="flex-1 flex flex-col bg-white shadow-lg border-slate-200 overflow-hidden">
+          {/* Messages Area */}
+          <ScrollArea className="flex-1 p-4" ref={scrollRef}>
+            {messages.length === 0 ? (
+              /* Empty State */
+              <div className="h-full flex flex-col items-center justify-center text-center py-12">
+                <div className="w-20 h-20 rounded-full bg-indigo-100 flex items-center justify-center mb-6">
+                  <RiRobot2Fill className="w-10 h-10 text-indigo-600" />
+                </div>
+                <h2 className="text-xl font-semibold text-slate-900 mb-2">
+                  Welcome to Smart Chat Assistant
+                </h2>
+                <p className="text-slate-500 mb-8 max-w-md">
+                  I am here to help answer your questions and have meaningful conversations.
+                  What would you like to talk about?
+                </p>
+                <div className="flex flex-wrap gap-2 justify-center">
+                  {suggestedQuestions.map((question, index) => (
+                    <Button
+                      key={index}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => sendMessage(question)}
+                      className="text-slate-600 hover:text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50"
+                    >
+                      {question}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              /* Message List */
+              <div className="space-y-4">
+                {messages.map((message, index) => (
+                  <div key={message.id}>
+                    <div
+                      className={`flex gap-3 ${
+                        message.role === 'user' ? 'flex-row-reverse' : 'flex-row'
                       }`}
                     >
-                      {msg.timestamp.toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                      {/* Avatar */}
+                      <div
+                        className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
+                          message.role === 'user'
+                            ? 'bg-indigo-600'
+                            : 'bg-slate-200'
+                        }`}
+                      >
+                        {message.role === 'user' ? (
+                          <IoPersonCircle className="w-5 h-5 text-white" />
+                        ) : (
+                          <RiRobot2Fill className="w-4 h-4 text-slate-600" />
+                        )}
+                      </div>
 
-              {isLoading && (
-                <div className="flex justify-start">
-                  <div className="bg-gray-100 text-gray-900 px-4 py-3 rounded-2xl rounded-bl-none shadow-sm">
-                    <div className="flex gap-1">
-                      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" />
+                      {/* Message Bubble */}
                       <div
-                        className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"
-                        style={{ animationDelay: '0.1s' }}
-                      />
-                      <div
-                        className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"
-                        style={{ animationDelay: '0.2s' }}
-                      />
+                        className={`max-w-[70%] rounded-2xl px-4 py-3 ${
+                          message.role === 'user'
+                            ? 'bg-indigo-600 text-white rounded-tr-md'
+                            : 'bg-slate-100 text-slate-900 rounded-tl-md'
+                        }`}
+                      >
+                        <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">
+                          {message.content}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Timestamp */}
+                    <div
+                      className={`mt-1 text-xs text-slate-400 ${
+                        message.role === 'user' ? 'text-right mr-11' : 'ml-11'
+                      }`}
+                    >
+                      {formatTime(message.timestamp)}
+                    </div>
+
+                    {/* Separator between message groups */}
+                    {index < messages.length - 1 &&
+                      messages[index + 1].role !== message.role && (
+                        <Separator className="my-4 bg-slate-100" />
+                      )}
+                  </div>
+                ))}
+
+                {/* Loading Indicator */}
+                {isLoading && (
+                  <div className="flex gap-3">
+                    <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center flex-shrink-0">
+                      <RiRobot2Fill className="w-4 h-4 text-slate-600" />
+                    </div>
+                    <div className="bg-slate-100 rounded-2xl rounded-tl-md px-4 py-3">
+                      <div className="flex gap-1">
+                        <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                        <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                        <span className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+            )}
+          </ScrollArea>
 
-              {error && (
-                <div className="flex justify-start">
-                  <div className="bg-red-50 text-red-700 px-4 py-3 rounded-2xl rounded-bl-none shadow-sm border border-red-200">
-                    <p className="text-sm">{error}</p>
-                  </div>
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
-            </div>
-          )}
-        </div>
-      </main>
-
-      {/* Input Area */}
-      <footer className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg">
-        <div className="max-w-4xl mx-auto px-4 py-4">
-          <form onSubmit={handleSendMessage} className="flex gap-3">
-            <Input
-              type="text"
-              placeholder="Type your message here..."
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              disabled={isLoading}
-              className="flex-1 border-gray-300 focus:border-blue-500 focus:ring-blue-500 rounded-full px-6"
-              aria-label="Message input"
-            />
-            <Button
-              type="submit"
-              disabled={isLoading || !inputValue.trim()}
-              className="bg-blue-600 hover:bg-blue-700 text-white rounded-full w-12 h-12 p-0 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-              aria-label="Send message"
-            >
-              <Send className="w-5 h-5" />
-            </Button>
-          </form>
-        </div>
-      </footer>
+          {/* Input Area */}
+          <div className="border-t border-slate-200 p-4 bg-slate-50">
+            <form onSubmit={handleSubmit} className="flex gap-3">
+              <Input
+                ref={inputRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Type your message..."
+                disabled={isLoading}
+                maxLength={2000}
+                className="flex-1 bg-white border-slate-200 focus:border-indigo-400 focus:ring-indigo-400 rounded-xl"
+              />
+              <Button
+                type="submit"
+                disabled={!input.trim() || isLoading}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-4 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <IoSend className="w-5 h-5" />
+              </Button>
+            </form>
+            <p className="text-xs text-slate-400 mt-2 text-center">
+              Press Enter to send your message
+            </p>
+          </div>
+        </Card>
+      </div>
     </div>
   )
 }

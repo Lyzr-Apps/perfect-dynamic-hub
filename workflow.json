@@ -1,0 +1,58 @@
+{
+  "version": "1.0",
+  "updated_at": "2025-01-12T10:00:00Z",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "input",
+        "type": "input",
+        "label": "User Message",
+        "nodeCategory": "input",
+        "description": "User sends a message through the chat interface",
+        "position": { "x": 100, "y": 200 }
+      },
+      {
+        "id": "chat_agent",
+        "type": "agent",
+        "label": "Chat Assistant Agent",
+        "nodeCategory": "agent",
+        "description": "Processes user messages and generates helpful responses",
+        "position": { "x": 500, "y": 200 }
+      },
+      {
+        "id": "output",
+        "type": "end",
+        "label": "Response",
+        "nodeCategory": "end",
+        "description": "AI response displayed in chat interface",
+        "position": { "x": 900, "y": 200 }
+      }
+    ],
+    "edges": [
+      { "source": "input", "target": "chat_agent", "label": "User query" },
+      { "source": "chat_agent", "target": "output", "label": "AI response" }
+    ]
+  },
+  "agents": [
+    {
+      "agent_id": "693c1d6c7836e33f02342f09",
+      "node_id": "chat_agent",
+      "name": "Chat Assistant Agent",
+      "description": "Engages in helpful conversations with users, answers questions, provides information, and assists with general queries in a friendly and informative manner",
+      "agent_role": "Friendly Conversational Assistant",
+      "agent_goal": "Provide helpful, accurate, and engaging responses to user queries while maintaining a friendly and professional tone",
+      "provider_id": "openai",
+      "model": "gpt-4.1",
+      "temperature": 0.7,
+      "top_p": 0.95,
+      "features": ["MEMORY"],
+      "has_knowledge_base": false,
+      "rag_id": null,
+      "rag_name": null,
+      "tool_configs": [],
+      "position": { "x": 500, "y": 200 },
+      "created_at": "2025-01-12T10:00:00Z"
+    }
+  ],
+  "knowledge_bases": []
+}
